@@ -57,6 +57,13 @@ class ActionYmlHygieneTests(unittest.TestCase):
         self.assertIn("name: Zero-Token Gates", text)
         self.assertIn("using: composite", text)
 
+    def test_marketplace_author_and_branding(self) -> None:
+        text = ACTION_PATH.read_text(encoding="utf-8")
+        self.assertIn("author: Mark Provenzano", text)
+        self.assertIn("branding:", text)
+        self.assertIn("icon: shield", text)
+        self.assertIn("color: green", text)
+
     def test_required_inputs_and_defaults_exist(self) -> None:
         text = ACTION_PATH.read_text(encoding="utf-8")
         for name in REQUIRED_INPUTS:

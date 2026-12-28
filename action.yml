@@ -1,5 +1,9 @@
 name: Zero-Token Gates
+author: Mark Provenzano
 description: Run offline zero-token static verification gates against a Python repository.
+branding:
+  icon: shield
+  color: green
 inputs:
   path:
     description: Repository root to scan.

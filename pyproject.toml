@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zero-token-gates"
-version = "0.1.1"
+version = "0.1.2"
 description = "Standalone zero-dependency deterministic static verification gates for Python repositories."
 readme = "README.md"
 license = "Apache-2.0"

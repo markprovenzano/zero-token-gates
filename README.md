@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: markprovenzano/zero-token-gates@v0.1.1
+      - uses: markprovenzano/zero-token-gates@v0.1.2
         with:
           path: .
           strict: "true"
