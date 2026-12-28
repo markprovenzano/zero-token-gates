@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from zero_token_gates.demo import run_demo
+from zero_token_gates.ratchet import init_ratchet
 from zero_token_gates.redact import redact_text
 from zero_token_gates.registry import GATES, resolve_gates
 from zero_token_gates.report import render_json, render_list_gates, render_markdown, render_text
@@ -54,6 +55,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", type=Path, help="Optional JSON config path.")
     parser.add_argument("--max-lines", type=int, help="Override the module line cap.")
     parser.add_argument("--max-complexity", type=int, help="Override the McCabe cap.")
+    parser.add_argument(
+        "--init-ratchet",
+        action="store_true",
+        help="Write a sorted ratchet baseline of current Python cap names and JSON knob keys.",
+    )
+    parser.add_argument(
+        "--ratchet-out",
+        type=Path,
+        help="Output path for --init-ratchet. Default: <path>/zero-token-gates.ratchet.json.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing ratchet baseline when used with --init-ratchet.",
+    )
     return parser
 
 
@@ -73,6 +89,32 @@ def _exit_code(report: dict[str, object], *, strict: bool, demo: bool) -> int:
     return 0
 
 
+def _run_init_ratchet(args: argparse.Namespace) -> int:
+    summary = init_ratchet(
+        args.path,
+        output=args.ratchet_out,
+        force=args.force,
+        config_path=args.config,
+    )
+    sys.stdout.write(redact_text(summary))
+    return 0
+
+
+def _run_scan(args: argparse.Namespace) -> dict[str, object]:
+    if args.demo:
+        return run_demo()
+    resolve_gates(args.gates)
+    return run_gates(
+        args.path,
+        RunOptions(
+            gates=args.gates,
+            config_path=args.config,
+            max_file_lines=args.max_lines,
+            max_complexity=args.max_complexity,
+        ),
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint used by ``python -m zero_token_gates`` and the console script."""
     parser = build_parser()
@@ -82,19 +124,9 @@ def main(argv: list[str] | None = None) -> int:
             rows = [(gate.gate_id, gate.category, gate.description) for gate in GATES]
             sys.stdout.write(render_list_gates(rows))
             return 0
-        if args.demo:
-            report = run_demo()
-        else:
-            resolve_gates(args.gates)
-            report = run_gates(
-                args.path,
-                RunOptions(
-                    gates=args.gates,
-                    config_path=args.config,
-                    max_file_lines=args.max_lines,
-                    max_complexity=args.max_complexity,
-                ),
-            )
+        if args.init_ratchet:
+            return _run_init_ratchet(args)
+        report = _run_scan(args)
         rendered = redact_text(_render(report, args.format))
         if args.markdown_out is not None:
             args.markdown_out.parent.mkdir(parents=True, exist_ok=True)

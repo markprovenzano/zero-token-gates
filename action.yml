@@ -1,0 +1,77 @@
+name: Zero-Token Gates
+description: Run offline zero-token static verification gates against a Python repository.
+inputs:
+  path:
+    description: Repository root to scan.
+    required: false
+    default: "."
+  gates:
+    description: Comma-separated gate IDs, or all.
+    required: false
+    default: "all"
+  strict:
+    description: Exit 1 when any error-severity finding is present.
+    required: false
+    default: "true"
+  format:
+    description: Report format written to stdout.
+    required: false
+    default: "text"
+  markdown-out:
+    description: Optional Markdown report output path.
+    required: false
+    default: ""
+  config:
+    description: Optional JSON config path.
+    required: false
+    default: ""
+  max-lines:
+    description: Override the module line cap.
+    required: false
+    default: ""
+  max-complexity:
+    description: Override the McCabe cap.
+    required: false
+    default: ""
+  python-version:
+    description: Python version used to run the gates.
+    required: false
+    default: "3.11"
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Run zero-token-gates
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}/src
+        ZTG_PATH: ${{ inputs.path }}
+        ZTG_GATES: ${{ inputs.gates }}
+        ZTG_STRICT: ${{ inputs.strict }}
+        ZTG_FORMAT: ${{ inputs.format }}
+        ZTG_MARKDOWN_OUT: ${{ inputs.markdown-out }}
+        ZTG_CONFIG: ${{ inputs.config }}
+        ZTG_MAX_LINES: ${{ inputs.max-lines }}
+        ZTG_MAX_COMPLEXITY: ${{ inputs.max-complexity }}
+      run: |
+        args=(--path "$ZTG_PATH" --gates "$ZTG_GATES" --format "$ZTG_FORMAT")
+        strict_lc="$(printf '%s' "$ZTG_STRICT" | tr '[:upper:]' '[:lower:]')"
+        if [ "$strict_lc" = "true" ] || [ "$strict_lc" = "1" ] || [ "$strict_lc" = "yes" ]; then
+          args+=(--strict)
+        fi
+        if [ -n "$ZTG_MARKDOWN_OUT" ]; then
+          args+=(--markdown-out "$ZTG_MARKDOWN_OUT")
+        fi
+        if [ -n "$ZTG_CONFIG" ]; then
+          args+=(--config "$ZTG_CONFIG")
+        fi
+        if [ -n "$ZTG_MAX_LINES" ]; then
+          args+=(--max-lines "$ZTG_MAX_LINES")
+        fi
+        if [ -n "$ZTG_MAX_COMPLEXITY" ]; then
+          args+=(--max-complexity "$ZTG_MAX_COMPLEXITY")
+        fi
+        python -m zero_token_gates "${args[@]}"

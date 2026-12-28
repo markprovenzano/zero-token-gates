@@ -59,6 +59,15 @@ Drop a `zero-token-gates.ratchet.json` baseline next to the scan root to freeze 
 
 After that freeze, a new static knob fails the gate. Existing names listed in the baseline stay allowed.
 
+For a legacy tree, freeze the knobs that are already there in about ten seconds:
+
+```powershell
+python -m zero_token_gates --path . --init-ratchet
+python -m zero_token_gates --path . --gates policy_cap_gate --strict
+```
+
+`--init-ratchet` walks `--path`, records currently present Python static policy cap names and JSON static knob keys, and writes a sorted baseline. It stores names only, never secret values. The default output is `<path>/zero-token-gates.ratchet.json`. Pass `--ratchet-out FILE` to write somewhere else. If that file already exists, the command exits 2 unless you also pass `--force`.
+
 ## CLI reference
 
 ```
@@ -66,6 +75,7 @@ python -m zero_token_gates [--path DIR] [--gates LIST|all] [--demo]
                            [--format text|json|markdown] [--markdown-out FILE]
                            [--strict] [--list-gates] [--config FILE]
                            [--max-lines N] [--max-complexity N]
+                           [--init-ratchet] [--ratchet-out FILE] [--force]
 ```
 
 | Flag | Meaning |
@@ -80,8 +90,33 @@ python -m zero_token_gates [--path DIR] [--gates LIST|all] [--demo]
 | `--config` | Optional JSON config path |
 | `--max-lines` | Override the module line cap |
 | `--max-complexity` | Override the McCabe cap |
+| `--init-ratchet` | Write a sorted ratchet baseline of current Python cap names and JSON knob keys |
+| `--ratchet-out` | Output path for `--init-ratchet`. Default `<path>/zero-token-gates.ratchet.json` |
+| `--force` | Overwrite an existing ratchet baseline when used with `--init-ratchet` |
 
 Matched secret values are redacted in terminal, JSON, and Markdown output.
+
+## Use in GitHub Actions
+
+```yaml
+name: zero-token-gates
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: markprovenzano/zero-token-gates@v0.1.1
+        with:
+          path: .
+          strict: "true"
+```
+
+The composite action sets up Python, puts the action `src` tree on `PYTHONPATH`, and runs `python -m zero_token_gates`. It does not pip-install the package at runtime.
 
 ## Development
 

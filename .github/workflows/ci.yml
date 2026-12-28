@@ -34,6 +34,16 @@ jobs:
       - name: Self-check dogfood
         run: python -m zero_token_gates --path . --strict
 
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dogfood composite action
+        uses: ./
+        with:
+          path: .
+          strict: "true"
+
   gitleaks:
     runs-on: ubuntu-latest
     steps:

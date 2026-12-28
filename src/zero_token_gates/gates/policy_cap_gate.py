@@ -4,61 +4,26 @@ from __future__ import annotations
 
 import ast
 import json
-import re
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 from zero_token_gates.config import discover_ratchet_path, load_json_object
 from zero_token_gates.context import ScanContext
 from zero_token_gates.findings import Finding, error_finding
+from zero_token_gates.ratchet import (
+    assignment_names,
+    collect_json_knobs,
+    has_safety_marker,
+    is_numeric_literal,
+    is_policy_cap_name,
+    is_static_policy_string,
+    ratchet_skip_names,
+)
 from zero_token_gates.redact import redact_snippet
 
 GATE_ID = "policy_cap_gate"
 CATEGORY = "policy"
 GATE = (GATE_ID, CATEGORY)
-
-POLICY_CAP_NAME_RE = re.compile(
-    r"(?:_CAP|_CEILING|_CONCURRENCY|_COOLDOWN_SECONDS|_TIMEOUT_SECONDS|_RPM|_RPD"
-    r"|_SPLIT|_RATIO|_SHARE|_THRESHOLD|_LIMIT|_BUDGET_SECONDS|_PRIORITY)$"
-    r"|(?:_RPM_|_RPD_)"
-)
-STATIC_RATIO_SPLIT_RE = re.compile(r"^\d+/\d+(?:/\d+)*$")
-STATIC_PREFERENCE_LITERALS: frozenset[str] = frozenset(
-    {"cloud_first", "local_first", "prefer_cloud", "prefer_local"}
-)
-SAFETY_INVARIANT_MARKER = "safety-invariant:"
-
-
-def _is_numeric_literal(node: ast.AST | None) -> bool:
-    if isinstance(node, ast.Constant):
-        return isinstance(node.value, int | float) and not isinstance(node.value, bool)
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd | ast.USub):
-        return _is_numeric_literal(node.operand)
-    return False
-
-
-def _is_static_policy_string(node: ast.AST | None) -> bool:
-    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-        return False
-    text = node.value.strip().lower()
-    return bool(STATIC_RATIO_SPLIT_RE.fullmatch(text) or text in STATIC_PREFERENCE_LITERALS)
-
-
-def _assignment_names(stmt: ast.stmt) -> tuple[list[str], ast.AST | None]:
-    if isinstance(stmt, ast.Assign):
-        names = [tgt.id for tgt in stmt.targets if isinstance(tgt, ast.Name)]
-        return names, stmt.value
-    if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-        return [stmt.target.id], stmt.value
-    return [], None
-
-
-def _has_safety_marker(lines: list[str], lineno: int) -> bool:
-    idx = lineno - 1
-    if 0 <= idx < len(lines) and SAFETY_INVARIANT_MARKER in lines[idx].lower():
-        return True
-    return bool(0 <= idx - 1 < len(lines) and SAFETY_INVARIANT_MARKER in lines[idx - 1].lower())
 
 
 def _snippet(ctx: ScanContext, rel: str, lineno: int) -> str:
@@ -108,13 +73,13 @@ def _scan_python(ctx: ScanContext, allowed: set[str], ratchet_on: bool) -> list[
         rel = ctx.rel(path)
         lines = text.splitlines()
         for stmt in tree.body:
-            names, value = _assignment_names(stmt)
-            if not names or not (_is_numeric_literal(value) or _is_static_policy_string(value)):
+            names, value = assignment_names(stmt)
+            if not names or not (is_numeric_literal(value) or is_static_policy_string(value)):
                 continue
-            if _has_safety_marker(lines, stmt.lineno):
+            if has_safety_marker(lines, stmt.lineno):
                 continue
             for name in names:
-                if not (name.isupper() and POLICY_CAP_NAME_RE.search(name)):
+                if not is_policy_cap_name(name):
                     continue
                 if ratchet_on and name in allowed:
                     continue
@@ -130,45 +95,10 @@ def _scan_python(ctx: ScanContext, allowed: set[str], ratchet_on: bool) -> list[
     return findings
 
 
-def _is_numeric_json_value(value: Any) -> bool:
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int | float):
-        return True
-    return bool(
-        isinstance(value, list)
-        and value
-        and all(isinstance(item, int | float) and not isinstance(item, bool) for item in value)
-    )
-
-
-def _collect_json_knobs(payload: Any, suffixes: tuple[str, ...]) -> set[str]:
-    found: set[str] = set()
-    if isinstance(payload, Mapping):
-        for key, value in payload.items():
-            key_str = str(key)
-            key_low = key_str.lower()
-            if _is_numeric_json_value(value) and any(key_low.endswith(sfx) for sfx in suffixes):
-                found.add(key_str)
-            found.update(_collect_json_knobs(value, suffixes))
-    elif isinstance(payload, list):
-        for item in payload:
-            found.update(_collect_json_knobs(item, suffixes))
-    return found
-
-
 def _scan_json(ctx: ScanContext, baseline: Mapping[str, Any], ratchet_on: bool) -> list[Finding]:
     findings: list[Finding] = []
     suffixes = ctx.config.knob_key_suffixes
-    skip_names = {
-        Path(name).name
-        for name in (
-            ctx.config.ratchet_baseline or "",
-            "zero-token-gates.ratchet.json",
-            ".zero-token-gates.ratchet.json",
-        )
-        if name
-    }
+    skip_names = ratchet_skip_names(ctx.config.ratchet_baseline)
     for path in ctx.json_files:
         if path.name in skip_names:
             continue
@@ -176,12 +106,10 @@ def _scan_json(ctx: ScanContext, baseline: Mapping[str, Any], ratchet_on: bool) 
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            findings.append(
-                error_finding(GATE, rel, f"unable to parse JSON ({exc})")
-            )
+            findings.append(error_finding(GATE, rel, f"unable to parse JSON ({exc})"))
             continue
         allowed = _json_allowlist(baseline, rel) if ratchet_on else None
-        for key in sorted(_collect_json_knobs(payload, suffixes)):
+        for key in sorted(collect_json_knobs(payload, suffixes)):
             if allowed is not None and key in allowed:
                 continue
             findings.append(
