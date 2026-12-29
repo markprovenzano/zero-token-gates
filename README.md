@@ -3,6 +3,8 @@
 [![CI](https://github.com/markprovenzano/zero-token-gates/actions/workflows/ci.yml/badge.svg)](https://github.com/markprovenzano/zero-token-gates/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+🎧 **Prefer to listen?** Hear the 4-minute breakdown on the [mprovenAI Listening Room](https://markprovenzano.github.io/markprovenzano/#audio-zero-token-gates).
+
 Offline merge gates for a Python repository. The CLI walks the tree, runs deterministic AST and text checks, and exits without calling a model or installing a runtime dependency.
 
 This package is the standalone spin-off of the code-check rules in [markprovenzano/mprovenAI](https://github.com/markprovenzano/mprovenAI). Pair it with [markprovenzano/paired-canary-bench](https://github.com/markprovenzano/paired-canary-bench) when you also want poisoned-versus-clean review canaries.
