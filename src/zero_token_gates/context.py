@@ -21,6 +21,8 @@ class ScanContext:
     json_files: list[Path] = field(default_factory=list)
     trees: dict[str, ast.AST] = field(default_factory=dict)
     texts: dict[str, str] = field(default_factory=dict)
+    selected_gate_ids: tuple[str, ...] = ()
+    selection_is_all: bool = True
 
     def rel(self, path: Path) -> str:
         """Return the POSIX path of ``path`` relative to the scan root."""
@@ -54,7 +56,13 @@ class ScanContext:
         return tree
 
 
-def build_context(root: Path, config: GateConfig) -> ScanContext:
+def build_context(
+    root: Path,
+    config: GateConfig,
+    *,
+    selected_gate_ids: tuple[str, ...] = (),
+    selection_is_all: bool = True,
+) -> ScanContext:
     """Collect repository files and return a scan context."""
     resolved = root.resolve()
     files = iter_files(resolved)
@@ -64,4 +72,6 @@ def build_context(root: Path, config: GateConfig) -> ScanContext:
         files=files,
         py_files=python_files(files),
         json_files=json_files(files),
+        selected_gate_ids=selected_gate_ids,
+        selection_is_all=selection_is_all,
     )

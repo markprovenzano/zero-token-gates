@@ -7,12 +7,26 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from zero_token_gates.cap_maps import parse_int_map
+
 DEFAULT_MAX_FILE_LINES = 350
 DEFAULT_MAX_COMPLEXITY = 10
+DEFAULT_MAX_MODULES_PER_PACKAGE = 15
+DEFAULT_MAX_DOC_PARAGRAPH_CHARS = 1800
 CONFIG_FILENAMES: tuple[str, ...] = ("zero-token-gates.json", ".zero-token-gates.json")
 RATCHET_FILENAMES: tuple[str, ...] = (
     "zero-token-gates.ratchet.json",
     ".zero-token-gates.ratchet.json",
+)
+_SPRAWL_KEYS: frozenset[str] = frozenset(
+    {
+        "max_modules_per_package",
+        "max_doc_paragraph_chars",
+        "package_roots",
+        "doc_budget_targets",
+        "grandfathered_package_module_caps",
+        "enable_package_sprawl",
+    }
 )
 
 
@@ -50,6 +64,17 @@ class GateConfig:
         "_timeout",
         "_retry",
     )
+    max_modules_per_package: int = DEFAULT_MAX_MODULES_PER_PACKAGE
+    max_doc_paragraph_chars: int = DEFAULT_MAX_DOC_PARAGRAPH_CHARS
+    package_roots: tuple[str, ...] = ()
+    doc_budget_targets: tuple[str, ...] = ()
+    grandfathered_package_module_caps: dict[str, int] = field(default_factory=dict)
+    grandfathered_line_caps: dict[str, int] = field(default_factory=dict)
+    allow_same_family: bool = False
+    pair_payload_paths: tuple[str, ...] = ()
+    cap_ceilings: dict[str, int] = field(default_factory=dict)
+    sprawl_configured: bool = False
+    cap_ratchet_configured: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -77,6 +102,18 @@ def _positive_int(raw: Any, fallback: int) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
         return fallback
     return raw
+
+
+def _as_bool(raw: Any) -> bool:
+    return raw is True
+
+
+def _cap_ceilings(payload: dict[str, Any]) -> dict[str, int]:
+    nested = payload.get("cap_ratchet")
+    raw = payload.get("cap_ceilings")
+    if isinstance(nested, dict) and isinstance(nested.get("ceilings"), dict):
+        raw = nested.get("ceilings")
+    return parse_int_map(raw)
 
 
 def load_json_object(path: Path) -> dict[str, Any]:
@@ -120,6 +157,7 @@ def config_from_mapping(payload: dict[str, Any]) -> GateConfig:
     suffixes = _as_str_tuple(payload.get("knob_key_suffixes"))
     write_roots = _as_str_tuple(payload.get("allowed_write_roots"))
     baseline = payload.get("ratchet_baseline")
+    pair_paths = _as_str_tuple(payload.get("pair_payload_paths"))
     return GateConfig(
         max_file_lines=_positive_int(payload.get("max_file_lines"), DEFAULT_MAX_FILE_LINES),
         max_complexity=_positive_int(payload.get("max_complexity"), DEFAULT_MAX_COMPLEXITY),
@@ -129,6 +167,23 @@ def config_from_mapping(payload: dict[str, Any]) -> GateConfig:
         allowed_write_roots=write_roots or (".",),
         ratchet_baseline=str(baseline).strip() if isinstance(baseline, str) and baseline else None,
         knob_key_suffixes=suffixes or GateConfig.knob_key_suffixes,
+        max_modules_per_package=_positive_int(
+            payload.get("max_modules_per_package"), DEFAULT_MAX_MODULES_PER_PACKAGE
+        ),
+        max_doc_paragraph_chars=_positive_int(
+            payload.get("max_doc_paragraph_chars"), DEFAULT_MAX_DOC_PARAGRAPH_CHARS
+        ),
+        package_roots=_as_str_tuple(payload.get("package_roots")),
+        doc_budget_targets=_as_str_tuple(payload.get("doc_budget_targets")),
+        grandfathered_package_module_caps=parse_int_map(
+            payload.get("grandfathered_package_module_caps")
+        ),
+        grandfathered_line_caps=parse_int_map(payload.get("grandfathered_line_caps")),
+        allow_same_family=_as_bool(payload.get("allow_same_family")),
+        pair_payload_paths=pair_paths,
+        cap_ceilings=_cap_ceilings(payload),
+        sprawl_configured=any(key in payload for key in _SPRAWL_KEYS),
+        cap_ratchet_configured="cap_ratchet" in payload or "cap_ceilings" in payload,
         extra=payload,
     )
 
@@ -148,6 +203,7 @@ def apply_cli_overrides(
     *,
     max_file_lines: int | None = None,
     max_complexity: int | None = None,
+    allow_same_family: bool = False,
 ) -> GateConfig:
     """Return a copy of ``config`` with positive CLI threshold overrides applied."""
     updates: dict[str, int] = {}
@@ -159,10 +215,11 @@ def apply_cli_overrides(
         if max_complexity <= 0:
             raise ValueError("--max-complexity must be a positive integer")
         updates["max_complexity"] = max_complexity
-    if not updates:
+    if not updates and not allow_same_family:
         return config
     return replace(
         config,
         max_file_lines=updates.get("max_file_lines", config.max_file_lines),
         max_complexity=updates.get("max_complexity", config.max_complexity),
+        allow_same_family=config.allow_same_family or allow_same_family,
     )

@@ -28,6 +28,17 @@ class ComplexityAndSecurityTests(unittest.TestCase):
             report = scan_repo(root, "complexity_and_security")
             self.assertTrue(report["ok"])
 
+    def test_grandfathered_line_cap_allows_legacy_file(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_file(root / "legacy.py", "\n".join(f"x_{i} = {i}" for i in range(20)) + "\n")
+            write_file(
+                root / "zero-token-gates.json",
+                '{"max_file_lines": 10, "grandfathered_line_caps": {"legacy.py": 20}}\n',
+            )
+            report = scan_repo(root, "complexity_and_security")
+            self.assertTrue(report["ok"], msg=str(report["findings"]))
+
     def test_long_module_is_flagged(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

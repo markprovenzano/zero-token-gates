@@ -37,6 +37,10 @@ inputs:
     description: Override the McCabe cap.
     required: false
     default: ""
+  allow-same-family:
+    description: Allow Drafter and Checker pairs that share a provider or model family.
+    required: false
+    default: "false"
   python-version:
     description: Python version used to run the gates.
     required: false
@@ -60,6 +64,7 @@ runs:
         ZTG_CONFIG: ${{ inputs.config }}
         ZTG_MAX_LINES: ${{ inputs.max-lines }}
         ZTG_MAX_COMPLEXITY: ${{ inputs.max-complexity }}
+        ZTG_ALLOW_SAME_FAMILY: ${{ inputs.allow-same-family }}
       run: |
         args=(--path "$ZTG_PATH" --gates "$ZTG_GATES" --format "$ZTG_FORMAT")
         strict_lc="$(printf '%s' "$ZTG_STRICT" | tr '[:upper:]' '[:lower:]')"
@@ -77,5 +82,9 @@ runs:
         fi
         if [ -n "$ZTG_MAX_COMPLEXITY" ]; then
           args+=(--max-complexity "$ZTG_MAX_COMPLEXITY")
+        fi
+        allow_lc="$(printf '%s' "$ZTG_ALLOW_SAME_FAMILY" | tr '[:upper:]' '[:lower:]')"
+        if [ "$allow_lc" = "true" ] || [ "$allow_lc" = "1" ] || [ "$allow_lc" = "yes" ]; then
+          args+=(--allow-same-family)
         fi
         python -m zero_token_gates "${args[@]}"

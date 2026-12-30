@@ -23,6 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--path", default=".", help="Repository root to scan.")
     parser.add_argument(
         "--gates",
+        "--only",
+        dest="gates",
         default="all",
         help="Comma-separated gate IDs, or 'all'.",
     )
@@ -55,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", type=Path, help="Optional JSON config path.")
     parser.add_argument("--max-lines", type=int, help="Override the module line cap.")
     parser.add_argument("--max-complexity", type=int, help="Override the McCabe cap.")
+    parser.add_argument(
+        "--allow-same-family",
+        action="store_true",
+        help="Allow Drafter and Checker pairs that share a provider or model family.",
+    )
     parser.add_argument(
         "--init-ratchet",
         action="store_true",
@@ -111,14 +118,24 @@ def _run_scan(args: argparse.Namespace) -> dict[str, object]:
             config_path=args.config,
             max_file_lines=args.max_lines,
             max_complexity=args.max_complexity,
+            allow_same_family=args.allow_same_family,
         ),
     )
+
+
+def _normalize_argv(argv: list[str] | None) -> list[str] | None:
+    if argv is None:
+        return None
+    if argv and argv[0] == "check":
+        return argv[1:]
+    return argv
 
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint used by ``python -m zero_token_gates`` and the console script."""
     parser = build_parser()
-    args = parser.parse_args(argv)
+    raw_argv = sys.argv[1:] if argv is None else argv
+    args = parser.parse_args(_normalize_argv(raw_argv))
     try:
         if args.list_gates:
             rows = [(gate.gate_id, gate.category, gate.description) for gate in GATES]

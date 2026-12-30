@@ -21,6 +21,7 @@ class RunOptions:
     config_path: Path | None = None
     max_file_lines: int | None = None
     max_complexity: int | None = None
+    allow_same_family: bool = False
     config: GateConfig | None = None
 
 
@@ -37,9 +38,16 @@ def run_gates(path: Path | str = ".", options: RunOptions | None = None) -> dict
         resolved,
         max_file_lines=opts.max_file_lines,
         max_complexity=opts.max_complexity,
+        allow_same_family=opts.allow_same_family,
     )
     selected = resolve_gates(opts.gates)
-    ctx = build_context(root, resolved)
+    selection = (opts.gates or "all").strip().lower()
+    ctx = build_context(
+        root,
+        resolved,
+        selected_gate_ids=tuple(spec.gate_id for spec in selected),
+        selection_is_all=selection in {"", "all"},
+    )
     findings: list[Finding] = []
     for spec in selected:
         findings.extend(spec.run(ctx))

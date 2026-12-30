@@ -99,11 +99,13 @@ def _line_snippet(ctx: ScanContext, path_key: str, lineno: int) -> str:
 
 def _size_findings(ctx: ScanContext) -> list[Finding]:
     findings: list[Finding] = []
-    limit = ctx.config.max_file_lines
+    default_limit = ctx.config.max_file_lines
+    grandfathered = ctx.config.grandfathered_line_caps
     for path in ctx.py_files:
         line_count = count_source_lines(path)
+        rel = ctx.rel(path)
+        limit = grandfathered.get(rel, default_limit)
         if line_count > limit:
-            rel = ctx.rel(path)
             findings.append(
                 error_finding(
                     GATE,

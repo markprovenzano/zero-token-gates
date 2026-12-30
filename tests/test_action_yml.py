@@ -16,6 +16,7 @@ REQUIRED_INPUTS = (
     "config",
     "max-lines",
     "max-complexity",
+    "allow-same-family",
     "python-version",
 )
 REQUIRED_DEFAULTS = {
@@ -27,6 +28,7 @@ REQUIRED_DEFAULTS = {
     "config": "",
     "max-lines": "",
     "max-complexity": "",
+    "allow-same-family": "false",
     "python-version": "3.11",
 }
 
@@ -96,6 +98,7 @@ class ActionYmlHygieneTests(unittest.TestCase):
             "ZTG_CONFIG",
             "ZTG_MAX_LINES",
             "ZTG_MAX_COMPLEXITY",
+            "ZTG_ALLOW_SAME_FAMILY",
         ):
             self.assertIn(env_name, text)
             self.assertIn(f"${env_name}", run_block)

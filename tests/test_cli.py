@@ -24,6 +24,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("policy_cap_gate", output)
         self.assertIn("complexity_and_security", output)
+        self.assertIn("distinct_model_family", output)
+        self.assertIn("package_sprawl_and_doc_budget", output)
+        self.assertIn("cap_ratchet_integrity", output)
 
     def test_demo_text_showcase(self) -> None:
         stdout = io.StringIO()

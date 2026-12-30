@@ -57,6 +57,8 @@ class InitRatchetTests(unittest.TestCase):
             self.assertIn("Wrote ratchet baseline:", output)
             self.assertIn("Frozen Python names: 2", output)
             self.assertIn("Frozen JSON keys: 3", output)
+            self.assertIn("caps", payload)
+            self.assertEqual(payload["caps"]["max_file_lines"], 350)
 
     def test_ratchet_out_writes_custom_path(self) -> None:
         with TemporaryDirectory() as tmp:

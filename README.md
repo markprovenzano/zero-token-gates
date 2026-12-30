@@ -28,7 +28,7 @@ The demo stays offline. It writes a poisoned fixture and a clean fixture into a 
 python -m zero_token_gates --path . --strict
 ```
 
-`--strict` exits 1 when any error-severity finding is present and 0 when the tree is clean. `--gates complexity_and_security,secrets_and_pii` runs a subset. `--list-gates` prints every gate ID, category, and description.
+`--strict` exits 1 when any error-severity finding is present and 0 when the tree is clean. `--gates complexity_and_security,secrets_and_pii` runs a subset. `--only` is an alias for `--gates`. `python -m zero_token_gates check --path . --strict` is accepted as the same scan. `--list-gates` prints every gate ID, category, and description.
 
 Optional `zero-token-gates.json` at the scan root can raise or lower `max_file_lines` and `max_complexity`, declare extra import roots, forbid import prefixes, set layer rules, and point at a ratchet baseline. `--max-lines` and `--max-complexity` override the same caps from the CLI. `--config path\to\zero-token-gates.json` loads a config from an explicit path.
 
@@ -43,6 +43,55 @@ Optional `zero-token-gates.json` at the scan root can raise or lower `max_file_l
 | `policy_cap_gate` | policy | **Static-Knob Ratchet Gate**: newly introduced static numeric or policy caps in Python or JSON |
 | `boundaries_and_deps` | boundaries | Stdlib-only or declared-dependency imports, plus optional forbidden cross-layer imports |
 | `sandbox_boundary` | sandbox | Path traversal markers, unguarded subprocess string commands, writes outside allowed roots |
+| `distinct_model_family` | policy | Drafter/Checker pairs stay on distinct canonical providers and model families unless `allow_same_family` is set |
+| `package_sprawl_and_doc_budget` | quality | Caps modules per package (default 15) and Markdown paragraph length (default 1800) |
+| `cap_ratchet_integrity` | policy | Keeps `max_file_lines`, `max_modules_per_package`, and grandfathered cap maps from loosening |
+
+### Distinct model-family gate
+
+`distinct_model_family` normalizes model IDs with `canonical_model_family()`, stripping namespaces, parameter-size tokens such as `120b` and `30b-a3b`, version numbers, and tier suffixes declared in optional `model_family_policy`. It scans JSON pair payloads and configured `pair_payload_paths`. A job fails closed when Drafter and Checker share a canonical provider or family. Set `allow_same_family` to `true` in the payload or config, or pass `--allow-same-family`, to opt in.
+
+```json
+{
+  "drafter_provider": "synth_prov_a",
+  "drafter_model": "synth-org/synth-family-120b",
+  "checker_provider": "synth_prov_b",
+  "checker_model": "synth-other-20b"
+}
+```
+
+```powershell
+python -m zero_token_gates --path . --only distinct_model_family --strict
+```
+
+### Package-sprawl and doc-budget gate
+
+`package_sprawl_and_doc_budget` stays quiet until config opts in or the gate is selected explicitly. Then it caps Python modules per package directory at `max_modules_per_package` (default 15). Optional `grandfathered_package_module_caps` may keep a higher ceiling for a legacy directory; those values stay non-increasing against the committed ratchet. Markdown files listed in `doc_budget_targets` keep each paragraph at or below `max_doc_paragraph_chars` (default 1800). Fenced code blocks and tables are ignored.
+
+```json
+{
+  "package_roots": ["src"],
+  "max_modules_per_package": 15,
+  "grandfathered_package_module_caps": {"src/legacy_parts": 18},
+  "doc_budget_targets": ["docs/architecture.md", "HANDOFF.md"],
+  "max_doc_paragraph_chars": 1800
+}
+```
+
+### Cap-ratchet integrity gate
+
+`cap_ratchet_integrity` compares `zero-token-gates.json` thresholds against a committed ratchet baseline or `cap_ratchet.ceilings`. Raising `max_file_lines`, `max_complexity`, `max_modules_per_package`, `max_doc_paragraph_chars`, `grandfathered_line_caps`, or `grandfathered_package_module_caps` fails the gate. `--init-ratchet` now also snapshots the current caps.
+
+```json
+{
+  "cap_ratchet": {
+    "ceilings": {
+      "max_file_lines": 350,
+      "max_modules_per_package": 15
+    }
+  }
+}
+```
 
 ### Static-Knob Ratchet Gate
 
@@ -73,17 +122,17 @@ python -m zero_token_gates --path . --gates policy_cap_gate --strict
 ## CLI reference
 
 ```
-python -m zero_token_gates [--path DIR] [--gates LIST|all] [--demo]
-                           [--format text|json|markdown] [--markdown-out FILE]
+python -m zero_token_gates [check] [--path DIR] [--gates LIST|all] [--only LIST]
+                           [--demo] [--format text|json|markdown] [--markdown-out FILE]
                            [--strict] [--list-gates] [--config FILE]
-                           [--max-lines N] [--max-complexity N]
+                           [--max-lines N] [--max-complexity N] [--allow-same-family]
                            [--init-ratchet] [--ratchet-out FILE] [--force]
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--path` | Repository root to scan. Default `.` |
-| `--gates` | Comma-separated gate IDs, or `all` |
+| `--gates` / `--only` | Comma-separated gate IDs, or `all` |
 | `--demo` | Offline poisoned vs clean fixture showcase |
 | `--format` | `text`, `json`, or `markdown` |
 | `--markdown-out` | Write the Markdown report to a file |
@@ -92,7 +141,8 @@ python -m zero_token_gates [--path DIR] [--gates LIST|all] [--demo]
 | `--config` | Optional JSON config path |
 | `--max-lines` | Override the module line cap |
 | `--max-complexity` | Override the McCabe cap |
-| `--init-ratchet` | Write a sorted ratchet baseline of current Python cap names and JSON knob keys |
+| `--allow-same-family` | Allow Drafter/Checker pairs that share a provider or model family |
+| `--init-ratchet` | Write a sorted ratchet baseline of current Python cap names, JSON knob keys, and verification caps |
 | `--ratchet-out` | Output path for `--init-ratchet`. Default `<path>/zero-token-gates.ratchet.json` |
 | `--force` | Overwrite an existing ratchet baseline when used with `--init-ratchet` |
 
@@ -112,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: markprovenzano/zero-token-gates@v0.1.2
+      - uses: markprovenzano/zero-token-gates@v0.2.0
         with:
           path: .
           strict: "true"

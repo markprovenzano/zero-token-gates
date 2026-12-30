@@ -10,7 +10,10 @@ from zero_token_gates.findings import Finding
 from zero_token_gates.gates import (
     anti_hardcoding,
     boundaries_and_deps,
+    cap_ratchet,
     complexity_and_security,
+    distinct_model_family,
+    package_sprawl,
     policy_cap_gate,
     preflight,
     sandbox_boundary,
@@ -72,6 +75,24 @@ GATES: tuple[GateSpec, ...] = (
         sandbox_boundary.CATEGORY,
         "Flags path traversal, unguarded subprocess strings, and writes outside allowed roots.",
         sandbox_boundary.run,
+    ),
+    GateSpec(
+        distinct_model_family.GATE_ID,
+        distinct_model_family.CATEGORY,
+        "Keeps Drafter and Checker pairs on distinct canonical providers and model families.",
+        distinct_model_family.run,
+    ),
+    GateSpec(
+        package_sprawl.GATE_ID,
+        package_sprawl.CATEGORY,
+        "Caps modules per package and Markdown paragraph length for small-model context.",
+        package_sprawl.run,
+    ),
+    GateSpec(
+        cap_ratchet.GATE_ID,
+        cap_ratchet.CATEGORY,
+        "Keeps verification caps and grandfathered maps at or below committed ceilings.",
+        cap_ratchet.run,
     ),
 )
 

@@ -150,11 +150,27 @@ def collect_json_keys(ctx: ScanContext, extra_skip: Path | None = None) -> dict[
     return {rel: collected[rel] for rel in sorted(collected)}
 
 
+def collect_caps(ctx: ScanContext) -> dict[str, Any]:
+    """Return the current verification caps for a committed ratchet snapshot."""
+    config = ctx.config
+    return {
+        "max_file_lines": config.max_file_lines,
+        "max_complexity": config.max_complexity,
+        "max_modules_per_package": config.max_modules_per_package,
+        "max_doc_paragraph_chars": config.max_doc_paragraph_chars,
+        "grandfathered_line_caps": dict(sorted(config.grandfathered_line_caps.items())),
+        "grandfathered_package_module_caps": dict(
+            sorted(config.grandfathered_package_module_caps.items())
+        ),
+    }
+
+
 def build_baseline(ctx: ScanContext, extra_skip: Path | None = None) -> dict[str, Any]:
     """Build a deterministic ratchet baseline from the current scan context."""
     return {
         "python_names": collect_python_names(ctx),
         "json_keys": collect_json_keys(ctx, extra_skip),
+        "caps": collect_caps(ctx),
     }
 
 
@@ -169,8 +185,33 @@ def serialize_baseline(payload: dict[str, Any]) -> str:
             items = raw_keys[rel]
             if isinstance(items, list):
                 ordered_keys[str(rel)] = sorted({str(item) for item in items})
-    ordered = {"python_names": names, "json_keys": ordered_keys}
+    ordered: dict[str, Any] = {"python_names": names, "json_keys": ordered_keys}
+    caps = payload.get("caps")
+    if isinstance(caps, dict) and caps:
+        ordered["caps"] = _serialize_caps(caps)
     return json.dumps(ordered, indent=2) + "\n"
+
+
+def _serialize_caps(raw: dict[str, Any]) -> dict[str, Any]:
+    ordered: dict[str, Any] = {}
+    for key in (
+        "max_file_lines",
+        "max_complexity",
+        "max_modules_per_package",
+        "max_doc_paragraph_chars",
+    ):
+        value = raw.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            ordered[key] = value
+    for map_key in ("grandfathered_line_caps", "grandfathered_package_module_caps"):
+        parsed = raw.get(map_key)
+        if isinstance(parsed, dict):
+            ordered[map_key] = {
+                str(name): int(cap)
+                for name, cap in sorted(parsed.items())
+                if isinstance(cap, int) and not isinstance(cap, bool) and cap > 0
+            }
+    return ordered
 
 
 def json_key_count(payload: dict[str, Any]) -> int:
@@ -226,4 +267,5 @@ def init_ratchet(
         f"Wrote ratchet baseline: {out}\n"
         f"Frozen Python names: {len(payload['python_names'])}\n"
         f"Frozen JSON keys: {json_key_count(payload)}\n"
+        f"Frozen cap keys: {len(payload.get('caps', {}))}\n"
     )
